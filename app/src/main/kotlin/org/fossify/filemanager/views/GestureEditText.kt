@@ -12,6 +12,7 @@ import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.onGlobalLayout
 import org.fossify.filemanager.extensions.config
+import kotlin.math.roundToInt
 
 // inspired by
 // https://github.com/alexvasilkov/GestureViews/blob/f0a4c266e31dcad23bd0d9013531bc1c501b9c9f/sample/src/main/java/com/alexvasilkov/gestures/sample/ex/custom/text/GestureTextView.java
@@ -53,7 +54,15 @@ class GestureEditText : AppCompatEditText, GestureView {
 
     override fun getController() = controller
 
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_UP) {
+            performClick()
+        }
         controller.onTouch(this, event)
         return super.onTouchEvent(event)
     }
@@ -77,11 +86,8 @@ class GestureEditText : AppCompatEditText, GestureView {
     }
 
     private fun applyState(state: State) {
-        var size = origSize * state.zoom
         val maxSize = origSize * controller.stateController.getMaxZoom(state)
-        size = Math.max(origSize, Math.min(size, maxSize))
-
-        size = Math.round(size).toFloat()
+        val size = (origSize * state.zoom).coerceIn(origSize, maxSize).roundToInt().toFloat()
         if (!State.equals(this.size, size)) {
             this.size = size
             super.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)

@@ -78,7 +78,7 @@ fun BaseSimpleActivity.toggleItemVisibility(oldPath: String, hide: Boolean, call
 
     val newPath = "$path/$filename"
     if (oldPath != newPath) {
-        renameFile(oldPath, newPath, false) { success, useAndroid30Way ->
+        renameFile(oldPath, newPath, false) { _, _ ->
             callback?.invoke(newPath)
         }
     }

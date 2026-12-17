@@ -32,9 +32,7 @@ class RootHelpers(val activity: Activity) {
     }
 
     fun getFiles(path: String, callback: (originalPath: String, listItems: ArrayList<ListItem>) -> Unit) {
-        getFullLines(path) {
-            val fullLines = it
-
+        getFullLines(path) { fullLines ->
             val files = ArrayList<ListItem>()
             val hiddenArgument = if (activity.config.shouldShowHidden()) "-A " else ""
             val cmd = "ls $hiddenArgument$path"
@@ -42,9 +40,9 @@ class RootHelpers(val activity: Activity) {
             val command = object : Command(0, cmd) {
                 override fun commandOutput(id: Int, line: String) {
                     val file = File(path, line)
-                    val fullLine = fullLines.firstOrNull { it.endsWith(" $line") }
+                    val fullLine = fullLines.firstOrNull { fullLine -> fullLine.endsWith(" $line") }
                     val isDirectory = fullLine?.startsWith('d') ?: file.isDirectory
-                    val fileDirItem = ListItem(file.absolutePath, line, isDirectory, 0, 0, 0, false, false)
+                    val fileDirItem = ListItem(file.absolutePath, line, isDirectory, 0, 0, 0, isSectionTitle = false, isGridTypeDivider = false)
                     files.add(fileDirItem)
                     super.commandOutput(id, line)
                 }
@@ -168,8 +166,7 @@ class RootHelpers(val activity: Activity) {
             return
         }
 
-        tryMountAsRW(path) {
-            val mountPoint = it
+        tryMountAsRW(path) { mountPoint ->
             val targetPath = path.trim('/')
             val mainCommand = if (isFile) "touch" else "mkdir"
             val cmd = "$mainCommand \"/$targetPath\""

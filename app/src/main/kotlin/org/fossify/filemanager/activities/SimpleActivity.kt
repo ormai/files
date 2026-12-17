@@ -7,12 +7,12 @@ import android.provider.Settings
 import org.fossify.commons.activities.BaseSimpleActivity
 import org.fossify.commons.dialogs.ConfirmationAdvancedDialog
 import org.fossify.commons.extensions.hasPermission
-import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
 import org.fossify.commons.extensions.showErrorToast
-import org.fossify.commons.extensions.toast
 import org.fossify.commons.helpers.PERMISSION_WRITE_STORAGE
 import org.fossify.commons.helpers.isRPlus
 import org.fossify.filemanager.R
+import androidx.core.net.toUri
 
 open class SimpleActivity : BaseSimpleActivity() {
     override fun getAppIconIDs() = arrayListOf(
@@ -37,19 +37,15 @@ open class SimpleActivity : BaseSimpleActivity() {
         R.mipmap.ic_launcher_grey_black
     )
 
-    companion object {
-        private const val MANAGE_STORAGE_RC = 201
-    }
-
     override fun getAppLauncherName() = getString(R.string.app_launcher_name)
 
     override fun getRepositoryName() = "File-Manager"
 
-   @SuppressLint("NewApi")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
-        super.onActivityResult(requestCode, resultCode, resultData)
+    private val manageStorageLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
         isAskingPermissions = false
-        if (requestCode == MANAGE_STORAGE_RC && isRPlus()) {
+        if (isRPlus()) {
             actionOnPermission?.invoke(Environment.isExternalStorageManager())
         }
     }
@@ -77,13 +73,13 @@ open class SimpleActivity : BaseSimpleActivity() {
                         try {
                             val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
                             intent.addCategory("android.intent.category.DEFAULT")
-                            intent.data = Uri.parse("package:$packageName")
-                            startActivityForResult(intent, MANAGE_STORAGE_RC)
+                            intent.data = "package:$packageName".toUri()
+                            manageStorageLauncher.launch(intent)
                         } catch (e: android.content.ActivityNotFoundException) {
                             showErrorToast(e)
                             val intent = Intent()
                             intent.action = Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION
-                            startActivityForResult(intent, MANAGE_STORAGE_RC)
+                            manageStorageLauncher.launch(intent)
                         } catch (e: SecurityException) {
                             showErrorToast(e)
                             finish()

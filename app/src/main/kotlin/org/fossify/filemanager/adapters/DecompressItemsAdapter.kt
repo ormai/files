@@ -6,6 +6,7 @@ import android.util.TypedValue
 import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
@@ -64,9 +65,9 @@ class DecompressItemsAdapter(activity: SimpleActivity, var listItems: MutableLis
         return createViewHolder(ItemDecompressionListFileDirBinding.inflate(layoutInflater, parent, false).root)
     }
 
-    override fun onBindViewHolder(holder: MyRecyclerViewAdapter.ViewHolder, position: Int) {
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val fileDirItem = listItems[position]
-        holder.bindView(fileDirItem, true, false) { itemView, layoutPosition ->
+        holder.bindView(fileDirItem, allowSingleClick = true, allowLongClick = false) { itemView, _ ->
             setupView(itemView, fileDirItem)
         }
         bindViewHolder(holder)
@@ -78,9 +79,7 @@ class DecompressItemsAdapter(activity: SimpleActivity, var listItems: MutableLis
         super.onViewRecycled(holder)
         if (!activity.isDestroyed && !activity.isFinishing) {
             ItemDecompressionListFileDirBinding.bind(holder.itemView).apply {
-                if (itemIcon != null) {
-                    Glide.with(activity).clear(itemIcon)
-                }
+                Glide.with(activity).clear(itemIcon)
             }
         }
     }
@@ -133,7 +132,7 @@ class DecompressItemsAdapter(activity: SimpleActivity, var listItems: MutableLis
     private fun initDrawables() {
         folderDrawable = resources.getColoredDrawableWithColor(R.drawable.ic_folder_vector, properPrimaryColor)
         folderDrawable.alpha = 180
-        fileDrawable = resources.getDrawable(R.drawable.ic_file_generic)
+        fileDrawable = ContextCompat.getDrawable(activity, R.drawable.ic_file_generic)!!
         fileDrawables = getFilePlaceholderDrawables(activity)
     }
 }

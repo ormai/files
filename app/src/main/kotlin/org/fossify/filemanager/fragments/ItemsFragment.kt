@@ -125,7 +125,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
                 if (listItems.any { it.mIsDirectory } && listItems.any { !it.mIsDirectory }) {
                     val firstFileIndex = listItems.indexOfFirst { !it.mIsDirectory }
                     if (firstFileIndex != -1) {
-                        val sectionTitle = ListItem("", "", false, 0, 0, 0, false, true)
+                        val sectionTitle = ListItem("", "", false, 0, 0, 0, isSectionTitle = false, isGridTypeDivider = true)
                         listItems.add(firstFileIndex, sectionTitle)
                     }
                 }
@@ -224,7 +224,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
         val lastModifieds = context!!.getFolderLastModifieds(path)
 
         for (file in files) {
-            val listItem = getListItemFromFile(file, isSortingBySize, lastModifieds, false)
+            val listItem = getListItemFromFile(file, isSortingBySize, lastModifieds)
             if (listItem != null) {
                 if (wantedMimeTypes.any { isProperMimeType(it, file.absolutePath, file.isDirectory) }) {
                     items.add(listItem)
@@ -249,7 +249,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
         }
     }
 
-    private fun getListItemFromFile(file: File, isSortingBySize: Boolean, lastModifieds: HashMap<String, Long>, getProperChildCount: Boolean): ListItem? {
+    private fun getListItemFromFile(file: File, isSortingBySize: Boolean, lastModifieds: HashMap<String, Long>): ListItem? {
         val curPath = file.absolutePath
         val curName = file.name
         if (!showHidden && curName.startsWith(".")) {
@@ -258,7 +258,6 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
 
         var lastModified = lastModifieds.remove(curPath)
         val isDirectory = file.isDirectory
-        val children = if (isDirectory && getProperChildCount) file.getDirectChildrenCount(context, showHidden) else 0
         val size = if (isDirectory) {
             if (isSortingBySize) {
                 file.getProperSize(showHidden)
@@ -273,13 +272,13 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
             lastModified = file.lastModified()
         }
 
-        return ListItem(curPath, curName, isDirectory, children, size, lastModified, false, false)
+        return ListItem(curPath, curName, isDirectory, 0, size, lastModified, isSectionTitle = false, isGridTypeDivider = false)
     }
 
     private fun getListItemsFromFileDirItems(fileDirItems: ArrayList<FileDirItem>): ArrayList<ListItem> {
         val listItems = ArrayList<ListItem>()
         fileDirItems.forEach {
-            val listItem = ListItem(it.path, it.name, it.isDirectory, it.children, it.size, it.modified, false, false)
+            val listItem = ListItem(it.path, it.name, it.isDirectory, it.children, it.size, it.modified, isSectionTitle = false, isGridTypeDivider = false)
             if (wantedMimeTypes.any { mimeType -> isProperMimeType(mimeType, it.path, it.isDirectory) }) {
                 listItems.add(listItem)
             }
@@ -342,13 +341,19 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
                         files.forEach {
                             val parent = it.mPath.getParentPath()
                             if (!it.isDirectory && parent != previousParent && context != null) {
-                                val sectionTitle = ListItem(parent, context!!.humanizePath(parent), false, 0, 0, 0, true, false)
+                                val sectionTitle = ListItem(parent, context!!.humanizePath(parent), false, 0, 0, 0,
+                                    isSectionTitle = true,
+                                    isGridTypeDivider = false
+                                )
                                 listItems.add(sectionTitle)
                                 previousParent = parent
                             }
 
                             if (it.isDirectory) {
-                                val sectionTitle = ListItem(it.path, context!!.humanizePath(it.path), true, 0, 0, 0, true, false)
+                                val sectionTitle = ListItem(it.path, context!!.humanizePath(it.path), true, 0, 0, 0,
+                                    isSectionTitle = true,
+                                    isGridTypeDivider = false
+                                )
                                 listItems.add(sectionTitle)
                                 previousParent = parent
                             }
@@ -388,7 +393,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
 
             if (it.isDirectory) {
                 if (it.name.normalizeString().contains(normalizedText, true)) {
-                    val fileDirItem = getListItemFromFile(it, isSortingBySize, HashMap(), false)
+                    val fileDirItem = getListItemFromFile(it, isSortingBySize, HashMap())
                     if (fileDirItem != null) {
                         files.add(fileDirItem)
                     }
@@ -397,7 +402,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
                 files.addAll(searchFiles(text, it.absolutePath))
             } else {
                 if (it.name.normalizeString().contains(normalizedText, true)) {
-                    val fileDirItem = getListItemFromFile(it, isSortingBySize, HashMap(), false)
+                    val fileDirItem = getListItemFromFile(it, isSortingBySize, HashMap())
                     if (fileDirItem != null) {
                         files.add(fileDirItem)
                     }

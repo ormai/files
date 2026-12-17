@@ -6,6 +6,7 @@ import android.app.usage.StorageStatsManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.storage.StorageManager
@@ -13,30 +14,10 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.AttributeSet
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.os.bundleOf
 import androidx.core.view.children
 import androidx.core.view.isVisible
-import org.fossify.commons.extensions.adjustAlpha
-import org.fossify.commons.extensions.applyColorFilter
-import org.fossify.commons.extensions.beGone
-import org.fossify.commons.extensions.beVisible
-import org.fossify.commons.extensions.beVisibleIf
-import org.fossify.commons.extensions.fadeIn
-import org.fossify.commons.extensions.formatSize
-import org.fossify.commons.extensions.getIsPathDirectory
-import org.fossify.commons.extensions.getLongValue
-import org.fossify.commons.extensions.getProperBackgroundColor
-import org.fossify.commons.extensions.getProperPrimaryColor
-import org.fossify.commons.extensions.getStringValue
-import org.fossify.commons.extensions.normalizeString
-import org.fossify.commons.extensions.queryCursor
-import org.fossify.commons.extensions.showErrorToast
-import org.fossify.commons.extensions.updateTextColors
-import org.fossify.commons.helpers.LOWER_ALPHA
-import org.fossify.commons.helpers.SHORT_ANIMATION_DURATION
-import org.fossify.commons.helpers.VIEW_TYPE_GRID
-import org.fossify.commons.helpers.VIEW_TYPE_LIST
-import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.commons.extensions.*
+import org.fossify.commons.helpers.*
 import org.fossify.commons.models.FileDirItem
 import org.fossify.commons.views.MyGridLayoutManager
 import org.fossify.filemanager.R
@@ -47,19 +28,7 @@ import org.fossify.filemanager.databinding.ItemStorageVolumeBinding
 import org.fossify.filemanager.databinding.StorageFragmentBinding
 import org.fossify.filemanager.extensions.config
 import org.fossify.filemanager.extensions.getAllVolumeNames
-import org.fossify.filemanager.helpers.ARCHIVES
-import org.fossify.filemanager.helpers.AUDIO
-import org.fossify.filemanager.helpers.DOCUMENTS
-import org.fossify.filemanager.helpers.IMAGES
-import org.fossify.filemanager.helpers.OTHERS
-import org.fossify.filemanager.helpers.PRIMARY_VOLUME_NAME
-import org.fossify.filemanager.helpers.SHOW_MIMETYPE
-import org.fossify.filemanager.helpers.VIDEOS
-import org.fossify.filemanager.helpers.VOLUME_NAME
-import org.fossify.filemanager.helpers.archiveMimeTypes
-import org.fossify.filemanager.helpers.extraAudioMimeTypes
-import org.fossify.filemanager.helpers.extraDocumentMimeTypes
-import org.fossify.filemanager.helpers.getListItemsFromFileDirItems
+import org.fossify.filemanager.helpers.*
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
 import java.util.Locale
@@ -68,7 +37,9 @@ class StorageFragment(
     context: Context,
     attributeSet: AttributeSet
 ) : MyViewPagerFragment<MyViewPagerFragment.StorageInnerBinding>(context, attributeSet), ItemOperationsListener {
-    private val SIZE_DIVIDER = 100000
+    companion object {
+        private const val SIZE_DIVIDER = 100000
+    }
     private var allDeviceListItems = ArrayList<ListItem>()
     private var lastSearchedText = ""
     private lateinit var binding: StorageFragmentBinding
@@ -149,12 +120,12 @@ class StorageFragment(
         context.updateTextColors(binding.root)
 
         val properPrimaryColor = context.getProperPrimaryColor()
-        val redColor = context.resources.getColor(R.color.md_red_700)
-        val greenColor = context.resources.getColor(R.color.md_green_700)
-        val lightBlueColor = context.resources.getColor(R.color.md_light_blue_700)
-        val yellowColor = context.resources.getColor(R.color.md_yellow_700)
-        val tealColor = context.resources.getColor(R.color.md_teal_700)
-        val pinkColor = context.resources.getColor(R.color.md_pink_700)
+        val redColor = context.getColor(R.color.md_red_700)
+        val greenColor = context.getColor(R.color.md_green_700)
+        val lightBlueColor = context.getColor(R.color.md_light_blue_700)
+        val yellowColor = context.getColor(R.color.md_yellow_700)
+        val tealColor = context.getColor(R.color.md_teal_700)
+        val pinkColor = context.getColor(R.color.md_pink_700)
 
         volumes.values.forEach { volumeBinding ->
             volumeBinding.apply {
@@ -280,10 +251,10 @@ class StorageFragment(
                             }
                         }
                     }
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                 }
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
         }
 
         val mimeTypeSizes = HashMap<String, Long>().apply {
@@ -439,10 +410,10 @@ class StorageFragment(
         )
 
         try {
-            val queryArgs = bundleOf(
-                ContentResolver.QUERY_ARG_SORT_COLUMNS to arrayOf(MediaStore.Files.FileColumns.DATE_MODIFIED),
-                ContentResolver.QUERY_ARG_SORT_DIRECTION to ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
-            )
+            val queryArgs = Bundle().apply {
+                putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.Files.FileColumns.DATE_MODIFIED))
+                putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            }
 
             context?.contentResolver?.query(uri, projection, queryArgs, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
@@ -461,7 +432,7 @@ class StorageFragment(
                             val path = cursor.getStringValue(MediaStore.Files.FileColumns.DATA)
                             val lastModified = cursor.getLongValue(MediaStore.Files.FileColumns.DATE_MODIFIED) * 1000
                             fileDirItems.add(FileDirItem(path, name, false, 0, size, lastModified))
-                        } catch (e: Exception) {
+                        } catch (_: Exception) {
                         }
                     } while (cursor.moveToNext())
                 }
@@ -485,7 +456,7 @@ class StorageFragment(
 
     override fun refreshFragment() {
         ensureBackgroundThread {
-            val fileDirItems = volumes.keys.map { getAllFiles(it) }.flatten()
+            val fileDirItems = volumes.keys.flatMap { getAllFiles(it) }
             allDeviceListItems = getListItemsFromFileDirItems(ArrayList(fileDirItems))
         }
         setupLayoutManager()

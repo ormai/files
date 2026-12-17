@@ -38,7 +38,13 @@ class SaveAsDialog(
                 folderHint.beGone()
             } else {
                 folderValue.setOnClickListener {
-                    FilePickerDialog(activity, realPath, false, false, true, true, showFavoritesButton = true) {
+                    FilePickerDialog(activity, realPath,
+                        pickFile = false,
+                        showHidden = false,
+                        showFAB = true,
+                        canAddShowHiddenButton = true,
+                        showFavoritesButton = true
+                    ) {
                         folderValue.setText(activity.humanizePath(it))
                         realPath = it
                     }

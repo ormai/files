@@ -2,18 +2,11 @@ package org.fossify.filemanager.fragments
 
 import android.content.ContentResolver
 import android.content.Context
+import android.os.Bundle
 import android.provider.MediaStore.Files
 import android.provider.MediaStore.Files.FileColumns
 import android.util.AttributeSet
-import androidx.core.os.bundleOf
-import org.fossify.commons.extensions.areSystemAnimationsEnabled
-import org.fossify.commons.extensions.beVisibleIf
-import org.fossify.commons.extensions.getDoesFilePathExist
-import org.fossify.commons.extensions.getFilenameFromPath
-import org.fossify.commons.extensions.getLongValue
-import org.fossify.commons.extensions.getStringValue
-import org.fossify.commons.extensions.normalizeString
-import org.fossify.commons.extensions.showErrorToast
+import org.fossify.commons.extensions.*
 import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.commons.helpers.VIEW_TYPE_LIST
 import org.fossify.commons.helpers.ensureBackgroundThread
@@ -33,7 +26,10 @@ import java.io.File
 
 class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerFragment<MyViewPagerFragment.RecentsInnerBinding>(context, attributeSet),
     ItemOperationsListener {
-    private val RECENTS_LIMIT = 50
+
+    companion object {
+        private const val RECENTS_LIMIT = 50
+    }
     private var filesIgnoringSearch = ArrayList<ListItem>()
     private var lastSearchedText = ""
     private var zoomListener: MyRecyclerView.MyZoomListener? = null
@@ -163,11 +159,11 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
         )
 
         try {
-            val queryArgs = bundleOf(
-                ContentResolver.QUERY_ARG_LIMIT to RECENTS_LIMIT,
-                ContentResolver.QUERY_ARG_SORT_COLUMNS to arrayOf(FileColumns.DATE_MODIFIED),
-                ContentResolver.QUERY_ARG_SORT_DIRECTION to ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
-            )
+            val queryArgs = Bundle().apply {
+                putInt(ContentResolver.QUERY_ARG_LIMIT, RECENTS_LIMIT)
+                putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(FileColumns.DATE_MODIFIED))
+                putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            }
 
             context?.contentResolver?.query(uri, projection, queryArgs, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
@@ -184,7 +180,7 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
                         val shouldShow = showHidden || (!isHiddenFile && !path.isPathInHiddenFolder())
                         if (shouldShow && activity?.getDoesFilePathExist(path) == true) {
                             if (wantedMimeTypes.any { isProperMimeType(it, path, false) }) {
-                                val fileDirItem = ListItem(path, name, false, 0, size, modified, false, false)
+                                val fileDirItem = ListItem(path, name, false, 0, size, modified, isSectionTitle = false, isGridTypeDivider = false)
                                 listItems.add(fileDirItem)
                             }
                         }

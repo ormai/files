@@ -252,7 +252,7 @@ class DecompressActivity : SimpleActivity() {
                 } else {
                     break
                 }
-            } catch (ignored: Exception) {
+            } catch (_: Exception) {
                 break
             }
 

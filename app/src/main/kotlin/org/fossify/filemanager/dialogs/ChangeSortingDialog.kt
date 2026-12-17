@@ -24,7 +24,7 @@ class ChangeSortingDialog(val activity: BaseSimpleActivity, val path: String = "
         }
 
         activity.getAlertDialogBuilder()
-            .setPositiveButton(R.string.ok) { dialog, which -> dialogConfirmed() }
+            .setPositiveButton(R.string.ok) { _, _ -> dialogConfirmed() }
             .setNegativeButton(R.string.cancel, null)
             .apply {
                 activity.setupDialogStuff(binding.root, this, R.string.sort_by)
@@ -36,7 +36,7 @@ class ChangeSortingDialog(val activity: BaseSimpleActivity, val path: String = "
 
     private fun setupSortRadio() {
         binding.apply {
-            sortingDialogRadioSorting.setOnCheckedChangeListener { group, checkedId ->
+            sortingDialogRadioSorting.setOnCheckedChangeListener { _, checkedId ->
                 val isSortingByName = checkedId == sortingDialogRadioName.id
                 binding.sortingDialogNumericSorting.beVisibleIf(isSortingByName)
             }

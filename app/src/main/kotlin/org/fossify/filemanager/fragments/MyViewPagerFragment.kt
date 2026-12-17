@@ -58,7 +58,7 @@ abstract class MyViewPagerFragment<BINDING : MyViewPagerFragment.InnerBinding>(c
 
     fun handleFileDeleting(files: ArrayList<FileDirItem>, hasFolder: Boolean) {
         val firstPath = files.firstOrNull()?.path
-        if (firstPath == null || firstPath.isEmpty() || context == null) {
+        if (firstPath.isNullOrEmpty() || context == null) {
             return
         }
 

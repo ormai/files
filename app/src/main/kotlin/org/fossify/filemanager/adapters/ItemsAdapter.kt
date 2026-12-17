@@ -17,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.viewbinding.ViewBinding
 import com.bumptech.glide.Glide
@@ -252,13 +253,13 @@ class ItemsAdapter(
         return createViewHolder(binding.root)
     }
 
-    override fun onBindViewHolder(holder: MyRecyclerViewAdapter.ViewHolder, position: Int) {
+    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val fileDirItem = listItems[position]
         holder.bindView(
             any = fileDirItem,
             allowSingleClick = true,
             allowLongClick = !fileDirItem.isSectionTitle
-        ) { itemView, layoutPosition ->
+        ) { itemView, _ ->
             val viewType = getItemViewType(position)
             setupView(
                 binding = Binding.getByItemViewType(viewType, isListViewType).bind(itemView),
@@ -373,7 +374,7 @@ class ItemsAdapter(
         val manager = activity.getSystemService(ShortcutManager::class.java)
         if (manager.isRequestPinShortcutSupported) {
             val path = getFirstSelectedItemPath()
-            val drawable = resources.getDrawable(R.drawable.shortcut_folder).mutate()
+            val drawable = ContextCompat.getDrawable(activity, R.drawable.shortcut_folder)!!.mutate()
             getShortcutImage(path, drawable) {
                 val intent = Intent(activity, SplashActivity::class.java)
                 intent.action = Intent.ACTION_VIEW
@@ -415,14 +416,14 @@ class ItemsAdapter(
                     .load(getImagePathToLoad(path))
                     .apply(options)
                     .centerCrop()
-                    .into(size, size)
+                    .submit(size, size)
 
                 try {
                     val bitmap = builder.get()
                     drawable.findDrawableByLayerId(R.id.shortcut_folder_background)
                         .applyColorFilter(0)
                     drawable.setDrawableByLayerId(R.id.shortcut_folder_image, bitmap)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     val fileIcon = fileDrawables
                         .getOrElse(
                             key = path.substringAfterLast(".").lowercase(Locale.getDefault()),
@@ -453,7 +454,7 @@ class ItemsAdapter(
 
                 activity.isPathOnOTG(path) -> {
                     activity.getDocumentFile(path)?.listFiles()
-                        ?.filter { if (shouldShowHidden) true else !it.name!!.startsWith(".") }
+                        ?.filter { shouldShowHidden || !it.name!!.startsWith(".") }
                         ?.forEach {
                             addFileUris(it.uri.toString(), paths)
                         }
@@ -461,7 +462,7 @@ class ItemsAdapter(
 
                 else -> {
                     File(path).listFiles()
-                        ?.filter { if (shouldShowHidden) true else !it.name.startsWith('.') }
+                        ?.filter { shouldShowHidden || !it.name.startsWith('.') }
                         ?.forEach {
                             addFileUris(it.absolutePath, paths)
                         }
@@ -507,7 +508,7 @@ class ItemsAdapter(
     }
 
     private fun copyMoveTo(isCopyOperation: Boolean) {
-        val files = getSelectedFileDirItems()
+        val files = ArrayList(getSelectedFileDirItems())
         val firstFile = files[0]
         val source = firstFile.getParentPath()
         FilePickerDialog(
@@ -616,7 +617,7 @@ class ItemsAdapter(
                     }
 
                     activity.toast(R.string.compressing)
-                    val paths = getSelectedFileDirItems().map { it.path }
+                    val paths = getSelectedFileDirItems().map { fileDirItem -> fileDirItem.path }
                     ensureBackgroundThread {
                         if (compressPaths(paths, destination, password)) {
                             activity.runOnUiThread {
@@ -647,8 +648,8 @@ class ItemsAdapter(
 
             val paths = getSelectedFileDirItems()
                 .asSequence()
-                .map { it.path }
-                .filter { it.isZipFile() }
+                .map { fileDirItem -> fileDirItem.path }
+                .filter { fileDirItem -> fileDirItem.isZipFile() }
                 .toList()
             ensureBackgroundThread {
                 tryDecompressingPaths(paths) { success ->
@@ -748,7 +749,7 @@ class ItemsAdapter(
                                     }
                                 }
                             } else {
-                                activity.deleteFileBg(fileDirItem, false, false) {
+                                activity.deleteFileBg(fileDirItem, allowDeleteFolder = false, isDeletingMultipleFiles = false) {
                                     if (it) {
                                         extractEntry(newPath, entry, zipInputStream, foldersTimestamp)
                                     } else {
@@ -869,17 +870,19 @@ class ItemsAdapter(
                                 }
                             }
                         } else {
-                            val mainFile = File(mainFilePath)
-                            for (file in mainFile.listFiles()) {
-                                name = file.path.relativizeWith(base)
-                                if (activity.getIsPathDirectory(file.absolutePath)) {
-                                    queue.push(file.absolutePath)
-                                    name = "${name.trimEnd('/')}/"
-                                    zout.putNextEntry(zipEntry(name, file.lastModified()))
-                                } else {
-                                    zout.putNextEntry(zipEntry(name, file.lastModified()))
-                                    activity.getFileInputStreamSync(file.path)!!.copyTo(zout)
-                                    zout.closeEntry()
+                            val files = File(mainFilePath).listFiles()
+                            if (files != null) {
+                                for (file in files) {
+                                    name = file.path.relativizeWith(base)
+                                    if (activity.getIsPathDirectory(file.absolutePath)) {
+                                        queue.push(file.absolutePath)
+                                        name = "${name.trimEnd('/')}/"
+                                        zout.putNextEntry(zipEntry(name, file.lastModified()))
+                                    } else {
+                                        zout.putNextEntry(zipEntry(name, file.lastModified()))
+                                        activity.getFileInputStreamSync(file.path)!!.copyTo(zout)
+                                        zout.closeEntry()
+                                    }
                                 }
                             }
                         }
@@ -928,13 +931,13 @@ class ItemsAdapter(
             return
         }
 
-        val SAFPath = getFirstSelectedItemPath()
-        if (activity.isPathOnRoot(SAFPath) && !RootTools.isRootAvailable()) {
+        val safPath = getFirstSelectedItemPath()
+        if (activity.isPathOnRoot(safPath) && !RootTools.isRootAvailable()) {
             activity.toast(R.string.rooted_device_only)
             return
         }
 
-        activity.handleSAFDialog(SAFPath) { granted ->
+        activity.handleSAFDialog(safPath) { granted ->
             if (!granted) {
                 return@handleSAFDialog
             }
@@ -966,17 +969,17 @@ class ItemsAdapter(
 
     private fun getFirstSelectedItemPath() = getSelectedFileDirItems().first().path
 
-    private fun getSelectedFileDirItems(): ArrayList<FileDirItem> {
+    private fun getSelectedFileDirItems(): List<FileDirItem> {
         return listItems.filter {
             selectedKeys.contains(it.path.hashCode())
-        } as ArrayList<FileDirItem>
+        }
     }
 
     fun updateItems(newItems: ArrayList<ListItem>, highlightText: String = "") {
         if (newItems.hashCode() != currentItemsHash) {
             currentItemsHash = newItems.hashCode()
             textToHighlight = highlightText
-            listItems = newItems.clone() as ArrayList<ListItem>
+            listItems = ArrayList(newItems)
             notifyDataSetChanged()
             finishActMode()
         } else if (textToHighlight != highlightText) {
@@ -1149,7 +1152,7 @@ class ItemsAdapter(
         folderDrawable =
             resources.getColoredDrawableWithColor(R.drawable.ic_folder_vector, properPrimaryColor)
         folderDrawable.alpha = 180
-        fileDrawable = resources.getDrawable(R.drawable.ic_file_generic)
+        fileDrawable = ContextCompat.getDrawable(activity, R.drawable.ic_file_generic)!!
         fileDrawables = getFilePlaceholderDrawables(activity)
     }
 

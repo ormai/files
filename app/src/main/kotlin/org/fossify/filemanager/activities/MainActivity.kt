@@ -1,58 +1,18 @@
 package org.fossify.filemanager.activities
 
-import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.media.RingtoneManager
 import android.os.Bundle
-import android.os.Handler
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.viewpager.widget.ViewPager
 import com.stericson.RootTools.RootTools
 import me.grantland.widget.AutofitHelper
 import org.fossify.commons.dialogs.RadioGroupDialog
-import org.fossify.commons.extensions.appLaunched
-import org.fossify.commons.extensions.appLockManager
-import org.fossify.commons.extensions.beGoneIf
-import org.fossify.commons.extensions.checkWhatsNew
-import org.fossify.commons.extensions.getBottomNavigationBackgroundColor
-import org.fossify.commons.extensions.getColoredDrawableWithColor
-import org.fossify.commons.extensions.getFilePublicUri
-import org.fossify.commons.extensions.getMimeType
-import org.fossify.commons.extensions.getProperBackgroundColor
-import org.fossify.commons.extensions.getProperTextColor
-import org.fossify.commons.extensions.getRealPathFromURI
-import org.fossify.commons.extensions.getStorageDirectories
-import org.fossify.commons.extensions.getTimeFormat
-import org.fossify.commons.extensions.handleHiddenFolderPasswordProtection
-import org.fossify.commons.extensions.hasOTGConnected
-import org.fossify.commons.extensions.hasPermission
-import org.fossify.commons.extensions.hideKeyboard
-import org.fossify.commons.extensions.humanizePath
-import org.fossify.commons.extensions.internalStoragePath
-import org.fossify.commons.extensions.isPathOnOTG
-import org.fossify.commons.extensions.isPathOnSD
-import org.fossify.commons.extensions.launchMoreAppsFromUsIntent
-import org.fossify.commons.extensions.onGlobalLayout
-import org.fossify.commons.extensions.onTabSelectionChanged
-import org.fossify.commons.extensions.sdCardPath
-import org.fossify.commons.extensions.toast
-import org.fossify.commons.extensions.updateBottomTabItemColors
-import org.fossify.commons.extensions.viewBinding
-import org.fossify.commons.helpers.LICENSE_AUTOFITTEXTVIEW
-import org.fossify.commons.helpers.LICENSE_GESTURE_VIEWS
-import org.fossify.commons.helpers.LICENSE_GLIDE
-import org.fossify.commons.helpers.LICENSE_PATTERN
-import org.fossify.commons.helpers.LICENSE_REPRINT
-import org.fossify.commons.helpers.LICENSE_ZIP4J
-import org.fossify.commons.helpers.PERMISSION_WRITE_STORAGE
-import org.fossify.commons.helpers.TAB_FILES
-import org.fossify.commons.helpers.TAB_RECENT_FILES
-import org.fossify.commons.helpers.TAB_STORAGE_ANALYSIS
-import org.fossify.commons.helpers.VIEW_TYPE_GRID
-import org.fossify.commons.helpers.ensureBackgroundThread
+import org.fossify.commons.extensions.*
+import org.fossify.commons.helpers.*
 import org.fossify.commons.models.FAQItem
 import org.fossify.commons.models.RadioItem
 import org.fossify.commons.models.Release
@@ -73,10 +33,11 @@ import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.helpers.RootHelpers
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import java.io.File
+import kotlin.system.exitProcess
 
 class MainActivity : SimpleActivity() {
     override var isSearchBarEnabled = true
-    
+
     companion object {
         private const val BACK_PRESS_TIMEOUT = 5000
         private const val PICKED_PATH = "picked_path"
@@ -126,8 +87,7 @@ class MainActivity : SimpleActivity() {
         super.onResume()
         if (mStoredShowTabs != config.showTabs) {
             config.lastUsedViewPagerPage = 0
-            System.exit(0)
-            return
+            exitProcess(0)
         }
 
         refreshMenuItems()
@@ -172,7 +132,7 @@ class MainActivity : SimpleActivity() {
             if (!wasBackJustPressed && config.pressBackTwice) {
                 wasBackJustPressed = true
                 toast(R.string.press_back_again)
-                Handler().postDelayed({
+                binding.root.postDelayed({
                     wasBackJustPressed = false
                 }, BACK_PRESS_TIMEOUT.toLong())
                 return true
@@ -220,7 +180,7 @@ class MainActivity : SimpleActivity() {
     private fun setupOptionsMenu() {
         binding.mainMenu.apply {
             requireToolbar().inflateMenu(R.menu.menu)
-            toggleHideOnScroll(false)
+            //toggleHideOnScroll(false)
             setupMenu()
 
             onSearchClosedListener = {
@@ -367,8 +327,8 @@ class MainActivity : SimpleActivity() {
         binding.mainTabsHolder.removeAllTabs()
         val action = intent.action
         val isPickFileIntent = action == RingtoneManager.ACTION_RINGTONE_PICKER
-                || action == Intent.ACTION_GET_CONTENT
-                || action == Intent.ACTION_PICK
+            || action == Intent.ACTION_GET_CONTENT
+            || action == Intent.ACTION_PICK
         val isCreateDocumentIntent = action == Intent.ACTION_CREATE_DOCUMENT
 
         if (isPickFileIntent) {
@@ -462,7 +422,7 @@ class MainActivity : SimpleActivity() {
         if (config.OTGPath.isNotEmpty() && config.OTGPath == path.trimEnd('/')) {
             newPath = path
         } else if (file.exists() && !file.isDirectory) {
-            newPath = file.parent
+            newPath = file.parent!!
         } else if (!file.exists() && !isPathOnOTG(newPath)) {
             newPath = internalStoragePath
         }
@@ -510,8 +470,8 @@ class MainActivity : SimpleActivity() {
             val newColumnCount = it as Int
             if (currentColumnCount != newColumnCount) {
                 config.fileColumnCnt = newColumnCount
-                getAllFragments().forEach {
-                    (it as? ItemOperationsListener)?.columnCountChanged()
+                getAllFragments().forEach { fragment ->
+                    (fragment as? ItemOperationsListener)?.columnCountChanged()
                 }
             }
         }
@@ -621,7 +581,7 @@ class MainActivity : SimpleActivity() {
         val type = path.getMimeType()
         resultIntent.setDataAndType(uri, type)
         resultIntent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-        setResult(Activity.RESULT_OK, resultIntent)
+        setResult(RESULT_OK, resultIntent)
         finish()
     }
 
@@ -643,7 +603,7 @@ class MainActivity : SimpleActivity() {
         val type = path.getMimeType()
         resultIntent.setDataAndType(uri, type)
         resultIntent.flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
-        setResult(Activity.RESULT_OK, resultIntent)
+        setResult(RESULT_OK, resultIntent)
         finish()
     }
 
@@ -654,7 +614,7 @@ class MainActivity : SimpleActivity() {
             setDataAndType(uri, type)
             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
             putExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, uri)
-            setResult(Activity.RESULT_OK, this)
+            setResult(RESULT_OK, this)
         }
         finish()
     }
@@ -670,7 +630,7 @@ class MainActivity : SimpleActivity() {
         Intent().apply {
             this.clipData = clipData
             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            setResult(Activity.RESULT_OK, this)
+            setResult(RESULT_OK, this)
         }
         finish()
     }

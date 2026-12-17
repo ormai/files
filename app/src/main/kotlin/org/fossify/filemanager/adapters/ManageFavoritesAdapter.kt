@@ -52,7 +52,7 @@ class ManageFavoritesAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val favorite = favorites[position]
-        holder.bindView(favorite, true, true) { itemView, layoutPosition ->
+        holder.bindView(favorite, allowSingleClick = true, allowLongClick = true) { itemView, _ ->
             setupView(itemView, favorite, selectedKeys.contains(favorite.hashCode()))
         }
         bindViewHolder(holder)

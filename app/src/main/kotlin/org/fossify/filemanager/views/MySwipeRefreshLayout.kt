@@ -13,29 +13,22 @@ class MySwipeRefreshLayout @JvmOverloads constructor(
 ) : SwipeRefreshLayout(context, attrs) {
     override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean {
         // Setting "isEnabled = false" is recommended for users of this ViewGroup
-        // who who are not interested in the pull to refresh functionality
+        // who are not interested in the pull to refresh functionality
         // Setting this easily avoids executing code needlessly before the check for "canChildScrollUp".
-        if (!isEnabled) {
-            return false
-        }
-        return super.onInterceptTouchEvent(ev)
+        return isEnabled && super.onInterceptTouchEvent(ev)
     }
 
     override fun onStartNestedScroll(child: View, target: View, nestedScrollAxes: Int): Boolean {
         // Ignoring nested scrolls from descendants.
         // Allowing descendants to trigger nested scrolls would defeat the purpose of this class
         // and result in pull to refresh to happen for all movements on the Y axis
-        // (even as part of scale/quick scale gestures) while also doubling the throbber with the overscroll shadow.
-        return if (isEnabled) {
-            return false
-        } else {
-            super.onStartNestedScroll(child, target, nestedScrollAxes)
-        }
+        // (even as part of scale/quick scale gestures) while also doubling the throbber with the
+        // overscroll shadow.
+        return !isEnabled && super.onStartNestedScroll(child, target, nestedScrollAxes)
     }
 
     override fun canChildScrollUp(): Boolean {
-        val directChild = getChildAt(0)
-        return when (directChild) {
+        return when (val directChild = getChildAt(0)) {
             is RecyclerViewFastScroller -> {
                 val innerRecyclerView = directChild.getChildAt(0)
                 innerRecyclerView?.canScrollVertically(-1) == true

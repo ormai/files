@@ -1,8 +1,5 @@
 package org.fossify.filemanager.activities
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.print.PrintAttributes
@@ -14,6 +11,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import org.fossify.commons.dialogs.ConfirmationAdvancedDialog
 import org.fossify.commons.extensions.*
 import org.fossify.commons.helpers.NavigationIcon
@@ -31,8 +29,6 @@ import java.io.OutputStream
 
 class ReadTextActivity : SimpleActivity() {
     companion object {
-        private const val SELECT_SAVE_FILE_INTENT = 1
-        private const val SELECT_SAVE_FILE_AND_EXIT_INTENT = 2
         private const val KEY_UNSAVED_TEXT = "KEY_UNSAVED_TEXT"
     }
 
@@ -68,8 +64,9 @@ class ReadTextActivity : SimpleActivity() {
             return
         }
 
-        val uri = if (intent.extras?.containsKey(REAL_FILE_PATH) == true) {
-            Uri.fromFile(File(intent.extras?.get(REAL_FILE_PATH).toString()))
+        val pathname = intent.extras?.getString(REAL_FILE_PATH)
+        val uri = if (pathname != null) {
+            Uri.fromFile(File(pathname))
         } else {
             intent.data
         }
@@ -105,17 +102,16 @@ class ReadTextActivity : SimpleActivity() {
         }
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, resultData: Intent?) {
-        super.onActivityResult(requestCode, resultCode, resultData)
-        if (requestCode == SELECT_SAVE_FILE_INTENT && resultCode == Activity.RESULT_OK && resultData != null && resultData.data != null) {
-            val outputStream = contentResolver.openOutputStream(resultData.data!!)
+    private var shouldExitAfterSave = false
 
-            val shouldExitAfterSaving = requestCode == SELECT_SAVE_FILE_AND_EXIT_INTENT
-
+    private val createDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val outputStream = contentResolver.openOutputStream(uri)
             val selectedFilePath = getRealPathFromURI(intent.data!!)
             val shouldOverwriteOriginalText = selectedFilePath == filePath
-
-            saveTextContent(outputStream, shouldExitAfterSaving, shouldOverwriteOriginalText)
+            saveTextContent(outputStream, shouldExitAfterSave, shouldOverwriteOriginalText)
         }
     }
 
@@ -126,6 +122,7 @@ class ReadTextActivity : SimpleActivity() {
                 closeSearch()
                 true
             }
+
             hasUnsavedChanges && System.currentTimeMillis() - lastSavePromptTS > SAVE_DISCARD_PROMPT_INTERVAL -> {
                 lastSavePromptTS = System.currentTimeMillis()
                 ConfirmationAdvancedDialog(this, "", R.string.save_before_closing, R.string.save, R.string.discard) {
@@ -180,19 +177,8 @@ class ReadTextActivity : SimpleActivity() {
 
         if (filePath.isEmpty()) {
             SaveAsDialog(this, filePath, true) { _, filename ->
-                Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TITLE, filename)
-                    addCategory(Intent.CATEGORY_OPENABLE)
-
-                    val requestCode = if (shouldExitAfterSaving) {
-                        SELECT_SAVE_FILE_AND_EXIT_INTENT
-                    } else {
-                        SELECT_SAVE_FILE_INTENT
-                    }
-                    @Suppress("DEPRECATION")
-                    startActivityForResult(this, requestCode)
-                }
+                shouldExitAfterSave = shouldExitAfterSaving
+                createDocumentLauncher.launch(filename)
             }
         } else {
             SaveAsDialog(this, filePath, false) { path, _ ->
@@ -279,7 +265,7 @@ class ReadTextActivity : SimpleActivity() {
 
         val printAdapter = webView.createPrintDocumentAdapter(jobName)
 
-        (getSystemService(Context.PRINT_SERVICE) as? PrintManager)?.apply {
+        (getSystemService(PRINT_SERVICE) as? PrintManager)?.apply {
             print(jobName, printAdapter, PrintAttributes.Builder().build())
         }
     }

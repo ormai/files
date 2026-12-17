@@ -90,8 +90,8 @@ import org.fossify.commons.models.FileDirItem
 import org.fossify.commons.models.RadioItem
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.filemanager.R
+import org.fossify.filemanager.activities.MainActivity
 import org.fossify.filemanager.activities.SimpleActivity
-import org.fossify.filemanager.activities.SplashActivity
 import org.fossify.filemanager.databinding.ItemDirGridBinding
 import org.fossify.filemanager.databinding.ItemEmptyBinding
 import org.fossify.filemanager.databinding.ItemFileDirListBinding
@@ -376,7 +376,7 @@ class ItemsAdapter(
             val path = getFirstSelectedItemPath()
             val drawable = ContextCompat.getDrawable(activity, R.drawable.shortcut_folder)!!.mutate()
             getShortcutImage(path, drawable) {
-                val intent = Intent(activity, SplashActivity::class.java)
+                val intent = Intent(activity, MainActivity::class.java)
                 intent.action = Intent.ACTION_VIEW
                 intent.flags =
                     intent.flags or
@@ -1119,7 +1119,7 @@ class ItemsAdapter(
 
     private fun getOTGPublicPath(itemToLoad: String): String {
         return "${baseConfig.OTGTreeUri}/document/${baseConfig.OTGPartition}%3A${
-            itemToLoad.substring(baseConfig.OTGPath.length).replace("/", "%2F")
+            itemToLoad.removePrefix(baseConfig.OTGPath).replace("/", "%2F")
         }"
     }
 

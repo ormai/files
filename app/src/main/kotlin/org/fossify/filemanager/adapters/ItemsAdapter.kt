@@ -763,7 +763,7 @@ class ItemsAdapter(
 
                         entry = zipInputStream.nextEntry
                     }
-                    for ((dir, header) in foldersTimestamp.asReversed()) {
+                    for ([dir, header] in foldersTimestamp.asReversed()) {
                         dir.setLastModified(header)
                     }
                     callback(true)

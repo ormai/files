@@ -199,7 +199,7 @@ class DecompressActivity : SimpleActivity() {
                     fos!!.close()
                     outputFile.setLastModified(entry)
                 }
-                for ((outputFile, entry) in foldersTimestamp.asReversed()) {
+                for ([outputFile, entry] in foldersTimestamp.asReversed()) {
                     outputFile.setLastModified(entry)
                 }
                 toast(R.string.decompression_successful)

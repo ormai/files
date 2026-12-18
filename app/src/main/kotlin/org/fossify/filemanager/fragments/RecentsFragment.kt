@@ -6,7 +6,17 @@ import android.os.Bundle
 import android.provider.MediaStore.Files
 import android.provider.MediaStore.Files.FileColumns
 import android.util.AttributeSet
-import org.fossify.commons.extensions.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.fossify.commons.compose.theme.AppThemeSurface
+import org.fossify.commons.extensions.areSystemAnimationsEnabled
+import org.fossify.commons.extensions.getDoesFilePathExist
+import org.fossify.commons.extensions.getFilenameFromPath
+import org.fossify.commons.extensions.getLongValue
+import org.fossify.commons.extensions.getStringValue
+import org.fossify.commons.extensions.normalizeString
+import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.helpers.VIEW_TYPE_GRID
 import org.fossify.commons.helpers.VIEW_TYPE_LIST
 import org.fossify.commons.helpers.ensureBackgroundThread
@@ -22,82 +32,120 @@ import org.fossify.filemanager.extensions.isPathInHiddenFolder
 import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
+import org.fossify.filemanager.ui.recents.RecentsScreen
+import org.fossify.filemanager.ui.recents.RecentsUiState
 import java.io.File
 
-class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerFragment<MyViewPagerFragment.RecentsInnerBinding>(context, attributeSet),
+class RecentsFragment(context: Context, attributeSet: AttributeSet) :
+    MyViewPagerFragment<MyViewPagerFragment.RecentsInnerBinding>(context, attributeSet),
     ItemOperationsListener {
 
     companion object {
         private const val RECENTS_LIMIT = 50
     }
+
     private var filesIgnoringSearch = ArrayList<ListItem>()
     private var lastSearchedText = ""
     private var zoomListener: MyRecyclerView.MyZoomListener? = null
-    private lateinit var binding: RecentsFragmentBinding
+    private var recyclerView: MyRecyclerView? = null
+
+    private var uiState by mutableStateOf(RecentsUiState())
 
     override fun onFinishInflate() {
         super.onFinishInflate()
-        binding = RecentsFragmentBinding.bind(this)
+        val binding = RecentsFragmentBinding.bind(this)
         innerBinding = RecentsInnerBinding(binding)
+        binding.recentsComposeView.setContent {
+            AppThemeSurface {
+                RecentsScreen(
+                    state = uiState,
+                    onRefresh = { refreshFragment() },
+                    onSetupRecyclerView = { rv ->
+                        setupRecyclerView(rv)
+                    },
+                )
+            }
+        }
+    }
+
+    private fun setupRecyclerView(rv: MyRecyclerView) {
+        if (recyclerView != rv) {
+            recyclerView = rv
+            rv.clipToPadding = false
+            rv.setPadding(0, context.resources.getDimensionPixelSize(org.fossify.commons.R.dimen.medium_margin), 0, 0)
+            if (context.areSystemAnimationsEnabled) {
+                rv.scheduleLayoutAnimation()
+            }
+            setupLayoutManager()
+            if (filesIgnoringSearch.isNotEmpty()) {
+                addItems(filesIgnoringSearch, true)
+            }
+        }
     }
 
     override fun setupFragment(activity: SimpleActivity) {
         if (this.activity == null) {
             this.activity = activity
-            binding.recentsSwipeRefresh.setOnRefreshListener { refreshFragment() }
         }
-
         refreshFragment()
     }
 
     override fun refreshFragment() {
+        uiState = uiState.copy(isRefreshing = true)
         ensureBackgroundThread {
             getRecents { recents ->
-                binding.apply {
-                    recentsSwipeRefresh.isRefreshing = false
-                    recentsList.beVisibleIf(recents.isNotEmpty())
-                    recentsPlaceholder.beVisibleIf(recents.isEmpty())
-                }
-                filesIgnoringSearch = recents
-                addItems(recents, false)
+                activity?.runOnUiThread {
+                    filesIgnoringSearch = recents
+                    uiState = uiState.copy(
+                        items = recents,
+                        isRefreshing = false,
+                    )
+                    addItems(recents, false)
 
-                if (context != null && currentViewType != context!!.config.getFolderViewType("")) {
-                    setupLayoutManager()
+                    if (context != null && currentViewType != context!!.config.getFolderViewType("")) {
+                        setupLayoutManager()
+                    }
                 }
             }
         }
     }
 
     private fun addItems(recents: ArrayList<ListItem>, forceRefresh: Boolean) {
-        if (!forceRefresh && recents.hashCode() == (binding.recentsList.adapter as? ItemsAdapter)?.listItems.hashCode()) {
+        val rv = recyclerView ?: return
+        if (!forceRefresh && recents.hashCode() == (rv.adapter as? ItemsAdapter)?.listItems.hashCode()) {
             return
         }
 
-        ItemsAdapter(activity as SimpleActivity, recents, this, binding.recentsList, isPickMultipleIntent, binding.recentsSwipeRefresh, false) {
+        ItemsAdapter(activity as SimpleActivity, recents, this, rv, isPickMultipleIntent, null, false) {
             clickedPath((it as FileDirItem).path)
         }.apply {
             setupZoomListener(zoomListener)
-            binding.recentsList.adapter = this
+            rv.adapter = this
         }
 
         if (context.areSystemAnimationsEnabled) {
-            binding.recentsList.scheduleLayoutAnimation()
+            rv.scheduleLayoutAnimation()
         }
     }
 
     override fun onResume(textColor: Int) {
-        binding.recentsPlaceholder.setTextColor(textColor)
-
         getRecyclerAdapter()?.apply {
             updatePrimaryColor()
             updateTextColor(textColor)
             initDrawables()
         }
 
-        binding.recentsSwipeRefresh.isEnabled = lastSearchedText.isEmpty() && activity?.config?.enablePullToRefresh != false
+        uiState = uiState.copy(
+            isSwipeRefreshEnabled = lastSearchedText.isEmpty() && activity?.config?.enablePullToRefresh != false,
+        )
     }
 
     private fun setupLayoutManager() {
+        val rv = recyclerView ?: return
+        if (rv.layoutManager !is MyGridLayoutManager) {
+            rv.layoutManager = MyGridLayoutManager(context, 1)
+        }
+
         if (context!!.config.getFolderViewType("") == VIEW_TYPE_GRID) {
             currentViewType = VIEW_TYPE_GRID
             setupGridLayoutManager()
@@ -106,26 +154,30 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
             setupListLayoutManager()
         }
 
-        val oldItems = (binding.recentsList.adapter as? ItemsAdapter)?.listItems?.toMutableList() as ArrayList<ListItem>
-        binding.recentsList.adapter = null
+        @Suppress("UNCHECKED_CAST")
+        val oldItems = ((rv.adapter as? ItemsAdapter)?.listItems?.toMutableList() as? ArrayList<ListItem>) ?: filesIgnoringSearch
+        rv.adapter = null
         initZoomListener()
         addItems(oldItems, true)
     }
 
     private fun setupGridLayoutManager() {
-        val layoutManager = binding.recentsList.layoutManager as MyGridLayoutManager
+        val rv = recyclerView ?: return
+        val layoutManager = rv.layoutManager as? MyGridLayoutManager ?: return
         layoutManager.spanCount = context?.config?.fileColumnCnt ?: 3
     }
 
     private fun setupListLayoutManager() {
-        val layoutManager = binding.recentsList.layoutManager as MyGridLayoutManager
+        val rv = recyclerView ?: return
+        val layoutManager = rv.layoutManager as? MyGridLayoutManager ?: return
         layoutManager.spanCount = 1
         zoomListener = null
     }
 
     private fun initZoomListener() {
+        val rv = recyclerView ?: return
         if (context?.config?.getFolderViewType("") == VIEW_TYPE_GRID) {
-            val layoutManager = binding.recentsList.layoutManager as MyGridLayoutManager
+            val layoutManager = rv.layoutManager as? MyGridLayoutManager ?: return
             zoomListener = object : MyRecyclerView.MyZoomListener {
                 override fun zoomIn() {
                     if (layoutManager.spanCount > 1) {
@@ -155,7 +207,7 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
             FileColumns.DATA,
             FileColumns.DISPLAY_NAME,
             FileColumns.DATE_MODIFIED,
-            FileColumns.SIZE
+            FileColumns.SIZE,
         )
 
         try {
@@ -196,7 +248,7 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
         }
     }
 
-    private fun getRecyclerAdapter() = binding.recentsList.adapter as? ItemsAdapter
+    private fun getRecyclerAdapter() = recyclerView?.adapter as? ItemsAdapter
 
     override fun toggleFilenameVisibility() {
         getRecyclerAdapter()?.updateDisplayFilenamesInGrid()
@@ -217,7 +269,8 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
     }
 
     override fun columnCountChanged() {
-        (binding.recentsList.layoutManager as MyGridLayoutManager).spanCount = context!!.config.fileColumnCnt
+        val rv = recyclerView ?: return
+        (rv.layoutManager as? MyGridLayoutManager)?.spanCount = context!!.config.fileColumnCnt
         (activity as? MainActivity)?.refreshMenuItems()
         getRecyclerAdapter()?.apply {
             notifyItemRangeChanged(0, listItems.size)
@@ -243,15 +296,16 @@ class RecentsFragment(context: Context, attributeSet: AttributeSet) : MyViewPage
     override fun searchQueryChanged(text: String) {
         lastSearchedText = text
         val normalizedText = text.normalizeString()
+        @Suppress("UNCHECKED_CAST")
         val filtered = filesIgnoringSearch.filter {
             it.mName.normalizeString().contains(normalizedText, true)
         }.toMutableList() as ArrayList<ListItem>
 
-        binding.apply {
-            (recentsList.adapter as? ItemsAdapter)?.updateItems(filtered, text)
-            recentsPlaceholder.beVisibleIf(filtered.isEmpty())
-            recentsSwipeRefresh.isEnabled = lastSearchedText.isEmpty() && activity?.config?.enablePullToRefresh != false
-        }
+        uiState = uiState.copy(
+            items = filtered,
+            isSwipeRefreshEnabled = lastSearchedText.isEmpty() && activity?.config?.enablePullToRefresh != false,
+        )
+        getRecyclerAdapter()?.updateItems(filtered, text)
     }
 
     override fun finishActMode() {

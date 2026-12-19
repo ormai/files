@@ -1,72 +1,45 @@
 package me.ormai.files.activities
 
-import android.graphics.Paint
 import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.collections.immutable.toImmutableList
+import org.fossify.commons.compose.extensions.enableEdgeToEdgeSimple
+import org.fossify.commons.compose.theme.AppThemeSurface
 import org.fossify.commons.dialogs.FilePickerDialog
-import org.fossify.commons.extensions.beVisibleIf
-import org.fossify.commons.extensions.getProperPrimaryColor
-import org.fossify.commons.extensions.getProperTextColor
-import org.fossify.commons.extensions.viewBinding
-import org.fossify.commons.helpers.NavigationIcon
-import org.fossify.commons.interfaces.RefreshRecyclerViewListener
-import me.ormai.files.R
-import me.ormai.files.adapters.ManageFavoritesAdapter
-import me.ormai.files.databinding.ActivityFavoritesBinding
 import me.ormai.files.extensions.config
+import me.ormai.files.ui.favorites.FavoritesScreen
+import me.ormai.files.ui.favorites.FavoritesUiState
 
-class FavoritesActivity : SimpleActivity(), RefreshRecyclerViewListener {
-    private val binding by viewBinding(ActivityFavoritesBinding::inflate)
+class FavoritesActivity : SimpleActivity() {
+
+    private var uiState by mutableStateOf(FavoritesUiState())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(binding.root)
-        setupOptionsMenu()
-        updateFavorites()
-        binding.apply {
-            setupEdgeToEdge(padBottomSystem = listOf(manageFavoritesList))
-            setupMaterialScrollListener(binding.manageFavoritesList, binding.manageFavoritesAppbar)
+        enableEdgeToEdgeSimple()
+        setContent {
+            AppThemeSurface {
+                FavoritesScreen(
+                    state = uiState,
+                    onGoBack = { finish() },
+                    onAddFavoriteClick = ::addFavorite,
+                    onRemoveFavoriteClick = ::removeFavorite,
+                )
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        setupTopAppBar(binding.manageFavoritesAppbar, NavigationIcon.Arrow)
-    }
-
-    private fun setupOptionsMenu() {
-        binding.manageFavoritesToolbar.setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.add_favorite -> addFavorite()
-                else -> return@setOnMenuItemClickListener false
-            }
-            return@setOnMenuItemClickListener true
-        }
+        updateFavorites()
     }
 
     private fun updateFavorites() {
-        binding.apply {
-            val favorites = ArrayList<String>()
-            config.favorites.mapTo(favorites) { it }
-            manageFavoritesPlaceholder.beVisibleIf(favorites.isEmpty())
-            manageFavoritesPlaceholder.setTextColor(getProperTextColor())
-
-            manageFavoritesPlaceholder2.apply {
-                paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-                beVisibleIf(favorites.isEmpty())
-                setTextColor(getProperPrimaryColor())
-                setOnClickListener {
-                    addFavorite()
-                }
-            }
-
-            ManageFavoritesAdapter(this@FavoritesActivity, favorites, this@FavoritesActivity, manageFavoritesList) { }.apply {
-                manageFavoritesList.adapter = this
-            }
-        }
-    }
-
-    override fun refreshItems() {
-        updateFavorites()
+        val favoritesList = config.favorites.map { it }.toImmutableList()
+        uiState = FavoritesUiState(favorites = favoritesList)
     }
 
     private fun addFavorite() {
@@ -74,5 +47,10 @@ class FavoritesActivity : SimpleActivity(), RefreshRecyclerViewListener {
             config.addFavorite(it)
             updateFavorites()
         }
+    }
+
+    private fun removeFavorite(favorite: String) {
+        config.removeFavorite(favorite)
+        updateFavorites()
     }
 }

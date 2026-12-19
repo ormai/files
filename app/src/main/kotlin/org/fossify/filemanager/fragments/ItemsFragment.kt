@@ -4,8 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Parcelable
 import android.util.AttributeSet
+import android.util.Xml
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.recyclerview.widget.GridLayoutManager
 import org.fossify.commons.activities.BaseSimpleActivity
+import org.fossify.commons.compose.theme.AppThemeSurface
 import org.fossify.commons.dialogs.StoragePickerDialog
 import org.fossify.commons.extensions.*
 import org.fossify.commons.helpers.*
@@ -19,17 +24,20 @@ import org.fossify.filemanager.activities.SimpleActivity
 import org.fossify.filemanager.adapters.ItemsAdapter
 import org.fossify.filemanager.databinding.ItemsFragmentBinding
 import org.fossify.filemanager.dialogs.CreateNewItemDialog
-import org.fossify.filemanager.extensions.config
-import org.fossify.filemanager.extensions.isPathOnRoot
+import org.fossify.filemanager.extensions.*
 import org.fossify.filemanager.helpers.MAX_COLUMN_COUNT
 import org.fossify.filemanager.helpers.RootHelpers
 import org.fossify.filemanager.interfaces.ItemOperationsListener
 import org.fossify.filemanager.models.ListItem
+import org.fossify.filemanager.ui.items.ItemsScreen
+import org.fossify.filemanager.ui.items.ItemsUiState
 import java.io.File
 
-class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerFragment<MyViewPagerFragment.ItemsInnerBinding>(context, attributeSet),
+class ItemsFragment(context: Context, attributeSet: AttributeSet) :
+    MyViewPagerFragment<MyViewPagerFragment.ItemsInnerBinding>(context, attributeSet),
     ItemOperationsListener,
     Breadcrumbs.BreadcrumbsListener {
+
     private var showHidden = false
     private var lastSearchedText = ""
     private var scrollStates = HashMap<String, Parcelable>()
@@ -37,28 +45,69 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
 
     private var storedItems = ArrayList<ListItem>()
     private var itemsIgnoringSearch = ArrayList<ListItem>()
-    private lateinit var binding: ItemsFragmentBinding
+
+    private var recyclerView: MyRecyclerView? = null
+    private var breadcrumbsView: Breadcrumbs? = null
+
+    private var uiState by mutableStateOf(ItemsUiState())
 
     override fun onFinishInflate() {
         super.onFinishInflate()
-        binding = ItemsFragmentBinding.bind(this)
+        val binding = ItemsFragmentBinding.bind(this)
         innerBinding = ItemsInnerBinding(binding)
+        binding.itemsComposeView.setContent {
+            AppThemeSurface {
+                ItemsScreen(
+                    state = uiState,
+                    onRefresh = { refreshFragment() },
+                    onFabClick = {
+                        if (isCreateDocumentIntent) {
+                            (activity as MainActivity).createDocumentConfirmed(currentPath)
+                        } else {
+                            createNewItem()
+                        }
+                    },
+                    onSetupBreadcrumbs = { bc ->
+                        setupBreadcrumbs(bc)
+                    },
+                    onSetupRecyclerView = { rv ->
+                        setupRecyclerView(rv)
+                    },
+                    onPlaceholder2Click = {},
+                )
+            }
+        }
+    }
+
+    private fun setupBreadcrumbs(bc: Breadcrumbs) {
+        if (breadcrumbsView != bc) {
+            breadcrumbsView = bc
+            bc.listener = this
+            if (currentPath != "") {
+                bc.setBreadcrumb(currentPath)
+                bc.updateFontSize(context!!.getTextSize(), false)
+            }
+        }
+    }
+
+    private fun setupRecyclerView(rv: MyRecyclerView) {
+        if (recyclerView != rv) {
+            recyclerView = rv
+            rv.clipToPadding = false
+            if (context.areSystemAnimationsEnabled) {
+                rv.scheduleLayoutAnimation()
+            }
+            setupLayoutManager()
+            if (storedItems.isNotEmpty()) {
+                addItems(storedItems, true)
+            }
+        }
     }
 
     override fun setupFragment(activity: SimpleActivity) {
         if (this.activity == null) {
             this.activity = activity
-            binding.apply {
-                breadcrumbs.listener = this@ItemsFragment
-                itemsSwipeRefresh.setOnRefreshListener { refreshFragment() }
-                itemsFab.setOnClickListener {
-                    if (isCreateDocumentIntent) {
-                        (activity as MainActivity).createDocumentConfirmed(currentPath)
-                    } else {
-                        createNewItem()
-                    }
-                }
-            }
+            uiState = uiState.copy(isCreateDocumentIntent = isCreateDocumentIntent)
         }
     }
 
@@ -70,24 +119,19 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
             initDrawables()
         }
 
-        binding.apply {
-            val properPrimaryColor = context!!.getProperPrimaryColor()
-            itemsFastscroller.updateColors(properPrimaryColor)
-            progressBar.setIndicatorColor(properPrimaryColor)
-            progressBar.trackColor = properPrimaryColor.adjustAlpha(LOWER_ALPHA)
-
-            if (currentPath != "") {
-                breadcrumbs.updateColor(textColor)
-            }
-
-            itemsSwipeRefresh.isEnabled = lastSearchedText.isEmpty() && activity?.config?.enablePullToRefresh != false
+        if (currentPath != "") {
+            breadcrumbsView?.updateColor(textColor)
         }
+
+        uiState = uiState.copy(
+            isSwipeRefreshEnabled = lastSearchedText.isEmpty() && activity?.config?.enablePullToRefresh != false,
+        )
     }
 
     override fun setupFontSize() {
         getRecyclerAdapter()?.updateFontSizes()
         if (currentPath != "") {
-            binding.breadcrumbs.updateFontSize(context!!.getTextSize(), false)
+            breadcrumbsView?.updateFontSize(context!!.getTextSize(), false)
         }
     }
 
@@ -109,7 +153,7 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
             realPath = "/"
         }
 
-        scrollStates[currentPath] = getScrollState()!!
+        getScrollState()?.let { scrollStates[currentPath] = it }
         currentPath = realPath
         showHidden = context!!.config.shouldShowHidden()
         showProgressBar()
@@ -145,18 +189,19 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
 
     private fun addItems(items: ArrayList<ListItem>, forceRefresh: Boolean = false) {
         activity?.runOnUiThread {
-            binding.itemsSwipeRefresh.isRefreshing = false
-            binding.breadcrumbs.setBreadcrumb(currentPath)
+            uiState = uiState.copy(isRefreshing = false)
+            breadcrumbsView?.setBreadcrumb(currentPath)
             if (!forceRefresh && items.hashCode() == storedItems.hashCode()) {
                 return@runOnUiThread
             }
 
             storedItems = items
-            if (binding.itemsList.adapter == null) {
-                binding.breadcrumbs.updateFontSize(context!!.getTextSize(), true)
+            val rv = recyclerView ?: return@runOnUiThread
+            if (rv.adapter == null) {
+                breadcrumbsView?.updateFontSize(context!!.getTextSize(), true)
             }
 
-            ItemsAdapter(activity as SimpleActivity, storedItems, this, binding.itemsList, isPickMultipleIntent, binding.itemsSwipeRefresh) {
+            ItemsAdapter(activity as SimpleActivity, storedItems, this, rv, isPickMultipleIntent, null) {
                 if ((it as? ListItem)?.isSectionTitle == true) {
                     openDirectory(it.mPath)
                     searchClosed()
@@ -165,20 +210,22 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
                 }
             }.apply {
                 setupZoomListener(zoomListener)
-                binding.itemsList.adapter = this
+                rv.adapter = this
             }
 
             if (context.areSystemAnimationsEnabled) {
-                binding.itemsList.scheduleLayoutAnimation()
+                rv.scheduleLayoutAnimation()
             }
 
-            getRecyclerLayoutManager().onRestoreInstanceState(scrollStates[currentPath])
+            scrollStates[currentPath]?.let {
+                getRecyclerLayoutManager()?.onRestoreInstanceState(it)
+            }
         }
     }
 
-    private fun getScrollState() = getRecyclerLayoutManager().onSaveInstanceState()
+    private fun getScrollState() = getRecyclerLayoutManager()?.onSaveInstanceState()
 
-    private fun getRecyclerLayoutManager() = (binding.itemsList.layoutManager as MyGridLayoutManager)
+    private fun getRecyclerLayoutManager() = (recyclerView?.layoutManager as? MyGridLayoutManager)
 
     @SuppressLint("NewApi")
     private fun getItems(path: String, callback: (originalPath: String, items: ArrayList<ListItem>) -> Unit) {
@@ -232,7 +279,6 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
             }
         }
 
-        // send out the initial item list asap, get proper child count asynchronously as it can be slow
         callback(path, items)
 
         if (getProperChildCount) {
@@ -307,69 +353,72 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
             return
         }
 
-        binding.apply {
-            itemsSwipeRefresh.isEnabled = text.isEmpty() && activity?.config?.enablePullToRefresh != false
-            when {
-                text.isEmpty() -> {
-                    itemsFastscroller.beVisible()
-                    getRecyclerAdapter()?.updateItems(itemsIgnoringSearch)
-                    itemsPlaceholder.beGone()
-                    itemsPlaceholder2.beGone()
-                    hideProgressBar()
-                }
+        val isSwipeRefreshEnabled = text.isEmpty() && activity?.config?.enablePullToRefresh != false
+        when {
+            text.isEmpty() -> {
+                uiState = uiState.copy(
+                    isSwipeRefreshEnabled = isSwipeRefreshEnabled,
+                    isPlaceholderVisible = false,
+                    isPlaceholder2Visible = false,
+                    isLoading = false,
+                )
+                getRecyclerAdapter()?.updateItems(itemsIgnoringSearch)
+            }
 
-                text.length == 1 -> {
-                    itemsFastscroller.beGone()
-                    itemsPlaceholder.beVisible()
-                    itemsPlaceholder2.beVisible()
-                    hideProgressBar()
-                }
+            text.length == 1 -> {
+                uiState = uiState.copy(
+                    isSwipeRefreshEnabled = isSwipeRefreshEnabled,
+                    isPlaceholderVisible = true,
+                    isPlaceholder2Visible = true,
+                    isLoading = false,
+                )
+            }
 
-                else -> {
-                    showProgressBar()
-                    ensureBackgroundThread {
-                        val files = searchFiles(text, currentPath)
-                        files.sortBy { it.getParentPath() }
+            else -> {
+                showProgressBar()
+                ensureBackgroundThread {
+                    val files = searchFiles(text, currentPath)
+                    files.sortBy { it.getParentPath() }
 
-                        if (lastSearchedText != text) {
-                            return@ensureBackgroundThread
+                    if (lastSearchedText != text) {
+                        return@ensureBackgroundThread
+                    }
+
+                    val listItems = ArrayList<ListItem>()
+
+                    var previousParent = ""
+                    files.forEach {
+                        val parent = it.mPath.getParentPath()
+                        if (!it.isDirectory && parent != previousParent && context != null) {
+                            val sectionTitle = ListItem(parent, context!!.humanizePath(parent), false, 0, 0, 0,
+                                isSectionTitle = true,
+                                isGridTypeDivider = false,
+                            )
+                            listItems.add(sectionTitle)
+                            previousParent = parent
                         }
 
-                        val listItems = ArrayList<ListItem>()
-
-                        var previousParent = ""
-                        files.forEach {
-                            val parent = it.mPath.getParentPath()
-                            if (!it.isDirectory && parent != previousParent && context != null) {
-                                val sectionTitle = ListItem(parent, context!!.humanizePath(parent), false, 0, 0, 0,
-                                    isSectionTitle = true,
-                                    isGridTypeDivider = false
-                                )
-                                listItems.add(sectionTitle)
-                                previousParent = parent
-                            }
-
-                            if (it.isDirectory) {
-                                val sectionTitle = ListItem(it.path, context!!.humanizePath(it.path), true, 0, 0, 0,
-                                    isSectionTitle = true,
-                                    isGridTypeDivider = false
-                                )
-                                listItems.add(sectionTitle)
-                                previousParent = parent
-                            }
-
-                            if (!it.isDirectory) {
-                                listItems.add(it)
-                            }
+                        if (it.isDirectory) {
+                            val sectionTitle = ListItem(it.path, context!!.humanizePath(it.path), true, 0, 0, 0,
+                                isSectionTitle = true,
+                                isGridTypeDivider = false,
+                            )
+                            listItems.add(sectionTitle)
+                            previousParent = parent
                         }
 
-                        activity?.runOnUiThread {
-                            getRecyclerAdapter()?.updateItems(listItems, text)
-                            itemsFastscroller.beVisibleIf(listItems.isNotEmpty())
-                            itemsPlaceholder.beVisibleIf(listItems.isEmpty())
-                            itemsPlaceholder2.beGone()
-                            hideProgressBar()
+                        if (!it.isDirectory) {
+                            listItems.add(it)
                         }
+                    }
+
+                    activity?.runOnUiThread {
+                        getRecyclerAdapter()?.updateItems(listItems, text)
+                        uiState = uiState.copy(
+                            isPlaceholderVisible = listItems.isEmpty(),
+                            isPlaceholder2Visible = false,
+                            isLoading = false,
+                        )
                     }
                 }
             }
@@ -413,14 +462,13 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
     }
 
     private fun searchClosed() {
-        binding.apply {
-            lastSearchedText = ""
-            itemsSwipeRefresh.isEnabled = activity?.config?.enablePullToRefresh != false
-            itemsFastscroller.beVisible()
-            itemsPlaceholder.beGone()
-            itemsPlaceholder2.beGone()
-            hideProgressBar()
-        }
+        lastSearchedText = ""
+        uiState = uiState.copy(
+            isSwipeRefreshEnabled = activity?.config?.enablePullToRefresh != false,
+            isPlaceholderVisible = false,
+            isPlaceholder2Visible = false,
+            isLoading = false,
+        )
     }
 
     private fun createNewItem() {
@@ -433,9 +481,14 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
         }
     }
 
-    private fun getRecyclerAdapter() = binding.itemsList.adapter as? ItemsAdapter
+    private fun getRecyclerAdapter() = recyclerView?.adapter as? ItemsAdapter
 
     private fun setupLayoutManager() {
+        val rv = recyclerView ?: return
+        if (rv.layoutManager !is MyGridLayoutManager) {
+            rv.layoutManager = MyGridLayoutManager(context, 1)
+        }
+
         if (context!!.config.getFolderViewType(currentPath) == VIEW_TYPE_GRID) {
             currentViewType = VIEW_TYPE_GRID
             setupGridLayoutManager()
@@ -444,13 +497,14 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
             setupListLayoutManager()
         }
 
-        binding.itemsList.adapter = null
+        rv.adapter = null
         initZoomListener()
         addItems(storedItems, true)
     }
 
     private fun setupGridLayoutManager() {
-        val layoutManager = binding.itemsList.layoutManager as MyGridLayoutManager
+        val rv = recyclerView ?: return
+        val layoutManager = rv.layoutManager as? MyGridLayoutManager ?: return
         layoutManager.spanCount = context?.config?.fileColumnCnt ?: 3
 
         layoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
@@ -465,14 +519,16 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
     }
 
     private fun setupListLayoutManager() {
-        val layoutManager = binding.itemsList.layoutManager as MyGridLayoutManager
+        val rv = recyclerView ?: return
+        val layoutManager = rv.layoutManager as? MyGridLayoutManager ?: return
         layoutManager.spanCount = 1
         zoomListener = null
     }
 
     private fun initZoomListener() {
+        val rv = recyclerView ?: return
         if (context?.config?.getFolderViewType(currentPath) == VIEW_TYPE_GRID) {
-            val layoutManager = binding.itemsList.layoutManager as MyGridLayoutManager
+            val layoutManager = rv.layoutManager as? MyGridLayoutManager ?: return
             zoomListener = object : MyRecyclerView.MyZoomListener {
                 override fun zoomIn() {
                     if (layoutManager.spanCount > 1) {
@@ -508,7 +564,8 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
     }
 
     override fun columnCountChanged() {
-        (binding.itemsList.layoutManager as MyGridLayoutManager).spanCount = context!!.config.fileColumnCnt
+        val rv = recyclerView ?: return
+        (rv.layoutManager as? MyGridLayoutManager)?.spanCount = context!!.config.fileColumnCnt
         (activity as? MainActivity)?.refreshMenuItems()
         getRecyclerAdapter()?.apply {
             notifyItemRangeChanged(0, listItems.size)
@@ -516,14 +573,16 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
     }
 
     fun showProgressBar() {
-        binding.progressBar.show()
+        uiState = uiState.copy(isLoading = true)
     }
 
     private fun hideProgressBar() {
-        binding.progressBar.hide()
+        uiState = uiState.copy(isLoading = false)
     }
 
-    fun getBreadcrumbs() = binding.breadcrumbs
+    fun getBreadcrumbs(): Breadcrumbs {
+        return breadcrumbsView ?: Breadcrumbs(context, Xml.asAttributeSet(context.resources.getLayout(R.layout.items_fragment)))
+    }
 
     override fun toggleFilenameVisibility() {
         getRecyclerAdapter()?.updateDisplayFilenamesInGrid()
@@ -536,8 +595,10 @@ class ItemsFragment(context: Context, attributeSet: AttributeSet) : MyViewPagerF
                 openPath(it)
             }
         } else {
-            val item = binding.breadcrumbs.getItem(id)
-            openPath(item.path)
+            val item = breadcrumbsView?.getItem(id)
+            if (item != null) {
+                openPath(item.path)
+            }
         }
     }
 

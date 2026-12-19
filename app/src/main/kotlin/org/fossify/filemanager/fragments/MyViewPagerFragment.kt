@@ -101,7 +101,7 @@ abstract class MyViewPagerFragment<BINDING : MyViewPagerFragment.InnerBinding>(c
     }
 
     class ItemsInnerBinding(val binding: ItemsFragmentBinding) : InnerBinding {
-        override val itemsFab: MyFloatingActionButton = binding.itemsFab
+        override val itemsFab: MyFloatingActionButton? = null
     }
 
     class RecentsInnerBinding(val binding: RecentsFragmentBinding) : InnerBinding {
